@@ -44,12 +44,46 @@ void queue_add(request_t request) {
 }
 
 int queue_take(request_t *out) {
-    (void)out;
-    /* TODO: wait for work or closure; remove the next request if present. */
-    abort();
+    /* blocks until there's a request or the queue is closed */
+    if (sem_wait(&waiting) == -1)
+        exit(1);
+
+    if (pthread_mutex_lock(&lock) != 0)
+        exit(1);
+
+    /* closed and empty: wake the next worker so it stops too, then stop this one */
+    if (count == 0) {
+        if (pthread_mutex_unlock(&lock) != 0)
+            exit(1);
+        if (sem_post(&waiting) == -1)
+            exit(1);
+        return 0;
+    }
+
+    /* fifo takes the oldest */
+    int chosen = 0;
+    request_t next = requests[chosen];
+
+    /* shift everything after it up one */
+    for (int i = chosen; i < count - 1; i++)
+        requests[i] = requests[i + 1];
+    count--;
+
+    record_selection(next.request_id, count);
+    *out = next;  /* hand it to the worker */
+
+    if (pthread_mutex_unlock(&lock) != 0)
+        exit(1);
+
+    /* free up a space */
+    if (sem_post(&free_slots) == -1)
+        exit(1);
+    return 1;
 }
 
 void queue_close(void) {
-    /* TODO: end arrivals and allow all workers to finish. */
-    abort();
+    /* wake one worker. once the queue is empty each worker
+       wakes the next one before it stops */
+    if (sem_post(&waiting) == -1)
+        exit(1);
 }
