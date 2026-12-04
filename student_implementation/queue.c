@@ -4,6 +4,8 @@
 #include <pthread.h>
 #include <stdlib.h>
 
+/* requests waiting to be served, oldest first */
+static request_t requests[MAX_WAITING];
 static int count = 0;
 static int sff = 0;
 
@@ -24,9 +26,21 @@ void queue_init(int capacity, int use_sff) {
 }
 
 void queue_add(request_t request) {
-    (void)request;
-    /* TODO: wait for space and admit the request with its entry time. */
-    abort();
+    /* blocks if the queue is full */
+    if (sem_wait(&free_slots) == -1)
+        exit(1);
+
+    if (pthread_mutex_lock(&lock) != 0)
+        exit(1);
+    request.queued_at = now_seconds();
+    requests[count] = request;
+    count++;
+    if (pthread_mutex_unlock(&lock) != 0)
+        exit(1);
+
+    /* wake up a worker */
+    if (sem_post(&waiting) == -1)
+        exit(1);
 }
 
 int queue_take(request_t *out) {
