@@ -60,8 +60,14 @@ int queue_take(request_t *out) {
         return 0;
     }
 
-    /* fifo takes the oldest */
+    /* fifo takes the oldest, sff takes the smallest file (oldest first on ties) */
     int chosen = 0;
+    if (sff) {
+        for (int i = 1; i < count; i++) {
+            if (requests[i].file_size < requests[chosen].file_size)
+                chosen = i;
+        }
+    }
     request_t next = requests[chosen];
 
     /* shift everything after it up one */
