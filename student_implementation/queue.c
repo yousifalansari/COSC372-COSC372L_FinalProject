@@ -4,13 +4,23 @@
 #include <pthread.h>
 #include <stdlib.h>
 
-/* Queue operations are described in queue.h. */
+static int count = 0;
+static int sff = 0;
+
+static pthread_mutex_t lock;
+static sem_t free_slots;  /* empty spaces left in the queue */
+static sem_t waiting;     /* requests ready for a worker */
 
 void queue_init(int capacity, int use_sff) {
-    (void)capacity;
-    (void)use_sff;
-    /* TODO: initialize storage, policy, and synchronization. */
-    abort();
+    sff = use_sff;
+    count = 0;
+    if (pthread_mutex_init(&lock, NULL) != 0)
+        exit(1);
+    /* queue starts empty so every space is free */
+    if (sem_init(&free_slots, 0, capacity) == -1)
+        exit(1);
+    if (sem_init(&waiting, 0, 0) == -1)
+        exit(1);
 }
 
 void queue_add(request_t request) {
