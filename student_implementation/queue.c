@@ -4,28 +4,92 @@
 #include <pthread.h>
 #include <stdlib.h>
 
-/* Queue operations are described in queue.h. */
+/* requests waiting to be served, oldest first */
+static request_t requests[MAX_WAITING];
+static int count = 0;
+static int sff = 0;
+
+static pthread_mutex_t lock;
+static sem_t free_slots;  /* empty spaces left in the queue */
+static sem_t waiting;     /* requests ready for a worker */
 
 void queue_init(int capacity, int use_sff) {
-    (void)capacity;
-    (void)use_sff;
-    /* TODO: initialize storage, policy, and synchronization. */
-    abort();
+    sff = use_sff;
+    count = 0;
+    if (pthread_mutex_init(&lock, NULL) != 0)
+        exit(1);
+    /* queue starts empty so every space is free */
+    if (sem_init(&free_slots, 0, capacity) == -1)
+        exit(1);
+    if (sem_init(&waiting, 0, 0) == -1)
+        exit(1);
 }
 
 void queue_add(request_t request) {
-    (void)request;
-    /* TODO: wait for space and admit the request with its entry time. */
-    abort();
+    /* blocks if the queue is full */
+    if (sem_wait(&free_slots) == -1)
+        exit(1);
+
+    if (pthread_mutex_lock(&lock) != 0)
+        exit(1);
+    request.queued_at = now_seconds();
+    requests[count] = request;
+    count++;
+    if (pthread_mutex_unlock(&lock) != 0)
+        exit(1);
+
+    /* wake up a worker */
+    if (sem_post(&waiting) == -1)
+        exit(1);
 }
 
 int queue_take(request_t *out) {
-    (void)out;
-    /* TODO: wait for work or closure; remove the next request if present. */
-    abort();
+    /* blocks until there's a request or the queue is closed */
+    if (sem_wait(&waiting) == -1)
+        exit(1);
+
+    if (pthread_mutex_lock(&lock) != 0)
+        exit(1);
+
+    /* closed and empty: wake the next worker so it stops too, then stop this one */
+    if (count == 0) {
+        if (pthread_mutex_unlock(&lock) != 0)
+            exit(1);
+        if (sem_post(&waiting) == -1)
+            exit(1);
+        return 0;
+    }
+
+    /* fifo takes the oldest, sff takes the smallest file (oldest first on ties) */
+    int chosen = 0;
+    if (sff) {
+        for (int i = 1; i < count; i++) {
+            if (requests[i].file_size < requests[chosen].file_size)
+                chosen = i;
+        }
+    }
+    request_t next = requests[chosen];
+
+    /* shift everything after it up one */
+    for (int i = chosen; i < count - 1; i++)
+        requests[i] = requests[i + 1];
+    count--;
+
+    record_selection(next.request_id, count);
+    *out = next;  /* hand it to the worker */
+
+    if (pthread_mutex_unlock(&lock) != 0)
+        exit(1);
+
+    /* free up a space */
+    if (sem_post(&free_slots) == -1)
+        exit(1);
+    return 1;
 }
 
 void queue_close(void) {
-    /* TODO: end arrivals and allow all workers to finish. */
-    abort();
+    /* wake one worker. once the queue is empty each worker
+       wakes the next one before it stops */
+    if (sem_post(&waiting) == -1)
+        exit(1);
 }
