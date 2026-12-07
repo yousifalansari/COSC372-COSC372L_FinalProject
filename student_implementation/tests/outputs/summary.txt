@@ -1,5 +1,6 @@
 PASS: fifo: served everything and stopped on its own
 PASS: fifo: picked A, B, C, D (arrival order)
+PASS: fifo: stats show 5 completed, 0 failed, and real queue and service times
 PASS: sff: served everything and stopped on its own
 PASS: sff: picked smallest first (10, 10, 50, 100)
 PASS: ties: served everything and stopped on its own

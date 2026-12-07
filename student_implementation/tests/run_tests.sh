@@ -127,6 +127,13 @@ if queue_filled fifo && [ "$(sizes fifo)" = "$busy 100 10 50 10" ]; then
 else
     fail "fifo: expected sizes $busy 100 10 50 10, got $(sizes fifo)"
 fi
+# the 4 small ones sat in the queue behind the slow download, and that download took a while
+# to send, so both averages have to be well above 0 (make check only checks they're not negative)
+if awk -F, 'NR == 2 { exit !($1 == 5 && $2 == 0 && $3 > 0.1 && $4 > 0.1) }' "$out/fifo.csv"; then
+    pass "fifo: stats show 5 completed, 0 failed, and real queue and service times"
+else
+    fail "fifo: wrong stats, see fifo.csv"
+fi
 
 echo "== sff order (handout example)"
 start_server sff "-t 1 -b 8 -s SFF -n 5"
