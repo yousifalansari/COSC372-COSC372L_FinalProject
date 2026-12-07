@@ -1,47 +1,46 @@
 # Project layout
 
-`README.md` is the original assignment handout and has been left as supplied.
-This repo splits the files into two folders. Some of the README's commands
-therefore have new paths, listed below.
+We split the starter into two folders: the files we were told not to change, and the files we wrote.
+`README.md` is the original one we were given. Run every command from this top folder.
 
 ```
 .
-├── README.md                    assignment handout (as supplied)
+├── README.md                    original project README
 ├── PROJECT_LAYOUT.md            this file
-├── Makefile                     builds both servers; run make from the root
-├── supplied_do_not_modify/      starter code we must keep unchanged
-│   ├── baseline.c               sequential server (argument parsing can be reused)
+├── Makefile                     builds the servers and runs the tests
+├── supplied_do_not_modify/      starter files, unchanged
+│   ├── baseline.c               sequential server
 │   ├── support.c, support.h     networking and file handling
-│   ├── compat_sem.h             semaphore compatibility shim (macOS/Linux)
+│   ├── compat_sem.h             makes semaphores work on macOS
 │   ├── make_fixtures.sh         creates www/small.txt and www/large.bin
-│   └── tools/                   supplied test and benchmark helpers
-│       ├── check_server.py
-│       ├── run_case.sh
-│       ├── clock.py
-│       └── summarize.awk
-└── student_implementation/      the files we write
-    ├── main.c                   settings, wiring of server, queue, workers
-    ├── request.h                request_t record
-    ├── queue.c, queue.h         bounded FIFO/SFF queue + synchronization
-    ├── pool.c, pool.h           worker threads
-    ├── stats.c, stats.h         counts, timings, final CSV
-    └── benchmark.sh             repeats run_case.sh three times
+│   └── tools/                   check_server.py, run_case.sh, clock.py, summarize.awk
+├── student_implementation/      our files
+│   ├── main.c                   reads the settings, accepts requests, shuts down
+│   ├── request.h                request_t
+│   ├── queue.c, queue.h         the queue (FIFO and SFF)
+│   ├── pool.c, pool.h           worker threads
+│   ├── stats.c, stats.h         counts, times and the final CSV
+│   ├── benchmark.sh             runs one configuration 3 times
+│   ├── average_results.sh       averages the 3 runs of every configuration
+│   └── tests/
+│       ├── test_queue.c         queue tests (queue functions on their own)
+│       ├── run_tests.sh         server tests (whole server, TRACE=1)
+│       └── outputs/             output of our last test run
+└── results/                     our benchmark results (5 configurations x 3 runs) and averages.csv
 ```
 
-Run all commands from the project root. Build outputs (`wserver`,
-`wserver-sequential`), the `www/` fixtures, and `results/` are created there.
+## Commands
 
-## README commands with their new paths
-
-| README says | Run instead |
+| What | Command |
 | --- | --- |
-| `make` | `make` (unchanged) |
-| `bash make_fixtures.sh` | `bash supplied_do_not_modify/make_fixtures.sh` (or `make fixtures`) |
-| `make wserver` / `make check` | unchanged |
-| `bash benchmark.sh 2 FIFO results/fifo2` | `bash student_implementation/benchmark.sh 2 FIFO results/fifo2` |
-| `bash tools/run_case.sh ...` | `TOOLS_DIR=supplied_do_not_modify/tools bash supplied_do_not_modify/tools/run_case.sh ...` |
+| build the sequential server | `make` |
+| build our server | `make wserver` |
+| make the test files in `www/` | `make fixtures` (same as `bash supplied_do_not_modify/make_fixtures.sh`) |
+| supplied checks | `make check` |
+| our queue and server tests | `make test` |
+| one benchmark configuration | `bash student_implementation/benchmark.sh 2 FIFO results/fifo2` |
+| averages of all 5 | `bash student_implementation/average_results.sh` |
 
-`run_case.sh` looks for its helpers in `./tools` unless `TOOLS_DIR` is set,
-so `benchmark.sh` must export `TOOLS_DIR=supplied_do_not_modify/tools`.
-Its other defaults (`./wserver`, `./wserver-sequential`, `./www`) already work
-from the root.
+The README runs `bash tools/run_case.sh`. Here the tools are in `supplied_do_not_modify/tools`,
+so `benchmark.sh` sets `TOOLS_DIR=supplied_do_not_modify/tools` before calling
+`supplied_do_not_modify/tools/run_case.sh`.
