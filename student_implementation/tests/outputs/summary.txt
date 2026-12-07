@@ -1,29 +1,10 @@
-PASS: fifo: server exited on its own with status 0
-PASS: fifo: every request returned 200
-PASS: fifo: 5 requests selected
-PASS: fifo: statistics CSV header
-PASS: fifo: the other 4 requests queued behind the busy one
-PASS: fifo: arrival order A, B, C, D
-PASS: sff: server exited on its own with status 0
-PASS: sff: every request returned 200
-PASS: sff: 5 requests selected
-PASS: sff: statistics CSV header
-PASS: sff: the other 4 requests queued behind the busy one
-PASS: sff: smallest first, B before D: B, D, C, A
-PASS: ties: server exited on its own with status 0
-PASS: ties: every request returned 200
-PASS: ties: 5 requests selected
-PASS: ties: statistics CSV header
-PASS: ties: the other 4 requests queued behind the busy one
-PASS: ties: equal sizes selected in arrival order
-PASS: full: server exited on its own with status 0
-PASS: full: every request returned 200
-PASS: full: 5 requests selected
-PASS: full: statistics CSV header
-PASS: full: never more than 1 request waiting
-PASS: full: still served in arrival order
-PASS: idle: server exited on its own with status 0
-PASS: idle: every request returned 200
-PASS: idle: 1 requests selected
-PASS: idle: statistics CSV header
-PASS: idle: statistics show 1 completed, 0 failed
+PASS: fifo: served everything and stopped on its own
+PASS: fifo: picked A, B, C, D (arrival order)
+PASS: sff: served everything and stopped on its own
+PASS: sff: picked smallest first (10, 10, 50, 100)
+PASS: ties: served everything and stopped on its own
+PASS: ties: equal sizes picked in arrival order
+PASS: full: served everything and stopped on its own
+PASS: full: never more than 1 waiting, still in arrival order
+PASS: idle: all 8 workers stopped and the server exited on its own
+PASS: idle: stats show 1 completed, 0 failed

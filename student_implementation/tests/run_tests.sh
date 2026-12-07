@@ -1,215 +1,185 @@
 #!/bin/bash
-# Our own tests, as the README asks: selection order (FIFO and SFF),
-# equal-size ties, full and empty queues, and shutdown with idle workers.
-#
-# Run from the project root after building the server:
-#   make wserver
-#   bash student_implementation/tests/run_tests.sh
-#
-# Each test starts the real server with TRACE=1, sends requests with curl,
-# and checks the "TAKE id=... bytes=... waiting=..." lines that
-# record_selection() prints to stderr. TAKE lines follow selection order,
-# not response order, which is what the README says to check.
-# Every test's output is saved in student_implementation/tests/outputs/.
+# our server tests: fifo order, sff order, equal sizes, capacity one (full queue),
+# and an empty queue with idle workers at shutdown.
+# each test runs ./wserver with TRACE=1, which prints a TAKE line every time a worker
+# picks a request. we check the order of those lines (the order requests were picked),
+# not the order the downloads finished.
+# run from the project root after make wserver (or just: make test)
 
-set -u
-export LC_ALL=C
-
-server=./wserver
-port=${PORT:-8013}
-outputs=student_implementation/tests/outputs
-header="completed,failed,mean_queue_seconds,mean_service_seconds"
+out=student_implementation/tests/outputs
+port=8013
 failures=0
 
-[ -x "$server" ] || { echo "Build the server first with make wserver" >&2; exit 1; }
-mkdir -p "$outputs"
-: > "$outputs/summary.txt"
+if [ ! -x ./wserver ]; then
+    echo "build the server first: make wserver" >&2
+    exit 1
+fi
+mkdir -p "$out"
+: > "$out/summary.txt"
 
-# Test files with known sizes, made the same way as make_fixtures.sh.
-# a100, b10, c50, d10 are the README's SFF example (A=100, B=10, C=50, D=10).
-root=$(mktemp -d "${TMPDIR:-/tmp}/cosc372-tests.XXXXXX")
-trap 'rm -rf "$root"' EXIT
-dd if=/dev/zero of="$root/a100.txt" bs=100 count=1 2>/dev/null
-dd if=/dev/zero of="$root/b10.txt" bs=10 count=1 2>/dev/null
-dd if=/dev/zero of="$root/c50.txt" bs=50 count=1 2>/dev/null
-dd if=/dev/zero of="$root/d10.txt" bs=10 count=1 2>/dev/null
-dd if=/dev/zero of="$root/e10.txt" bs=10 count=1 2>/dev/null
-dd if=/dev/zero of="$root/f10.txt" bs=10 count=1 2>/dev/null
-# A large file downloaded slowly keeps a worker busy so other requests queue up.
-dd if=/dev/zero of="$root/busy.bin" bs=1048576 count=4 2>/dev/null
-busy_bytes=4194304
+# test files with known sizes, made like make_fixtures.sh does.
+# a100, b10, c50, d10 are the handout example (A=100, B=10, C=50, D=10)
+files=$(mktemp -d)
+trap 'rm -rf "$files"' EXIT
+dd if=/dev/zero of="$files/a100.txt" bs=100 count=1 2>/dev/null
+dd if=/dev/zero of="$files/b10.txt" bs=10 count=1 2>/dev/null
+dd if=/dev/zero of="$files/c50.txt" bs=50 count=1 2>/dev/null
+dd if=/dev/zero of="$files/d10.txt" bs=10 count=1 2>/dev/null
+dd if=/dev/zero of="$files/e10.txt" bs=10 count=1 2>/dev/null
+dd if=/dev/zero of="$files/f10.txt" bs=10 count=1 2>/dev/null
+# 4 MB downloaded slowly keeps a worker busy while the other requests pile up
+dd if=/dev/zero of="$files/busy.bin" bs=1048576 count=4 2>/dev/null
+busy=4194304
 
-pass() { echo "PASS: $1" | tee -a "$outputs/summary.txt"; }
-fail() { echo "FAIL: $1" | tee -a "$outputs/summary.txt"; failures=$((failures + 1)); }
+pass() {
+    echo "PASS: $1" | tee -a "$out/summary.txt"
+}
 
-# start_server NAME OPTIONS...
-# Runs the server in the background with tracing on and waits until it answers.
-# stdout (the CSV) goes to NAME.csv and stderr (the TAKE lines) to NAME.trace.
+fail() {
+    echo "FAIL: $1" | tee -a "$out/summary.txt"
+    failures=$((failures + 1))
+}
+
+# start_server NAME OPTIONS
+# the csv (stdout) goes to NAME.csv and the TAKE lines (stderr) go to NAME.trace
 start_server() {
     name=$1
-    shift
-    TRACE=1 "$server" -d "$root" -p "$port" "$@" > "$outputs/$name.csv" 2> "$outputs/$name.trace" &
-    server_pid=$!
-    : > "$outputs/$name.http"
-    for attempt in $(seq 1 40); do
-        # A missing file gets a 404 and does not count towards -n (same probe as run_case.sh).
-        code=$(curl -s -o /dev/null -w '%{http_code}' --max-time 1 \
-            "http://127.0.0.1:$port/__test_ready_probe__" 2>/dev/null)
-        [ "$code" = 404 ] && return 0
+    TRACE=1 ./wserver -d "$files" -p $port $2 > "$out/$name.csv" 2> "$out/$name.trace" &
+    server=$!
+    : > "$out/$name.http"
+
+    # wait until it answers. a missing file gets a 404 and doesn't count towards -n
+    for try in $(seq 1 50); do
+        code=$(curl -s -o /dev/null -w '%{http_code}' "http://127.0.0.1:$port/not_there")
+        if [ "$code" = 404 ]; then
+            return
+        fi
         sleep 0.1
     done
-    kill "$server_pid" 2>/dev/null
-    wait "$server_pid" 2>/dev/null
-    return 1
 }
 
-# get FILE [CURL OPTIONS...]: request one file and log its HTTP status.
+# get FILE [CURL OPTIONS]: download a file and save its http code in NAME.http
 get() {
-    file=$1
-    shift
-    code=$(curl -s -o /dev/null -w '%{http_code}' --max-time 30 "$@" "http://127.0.0.1:$port/$file")
-    echo "$file $code" >> "$outputs/$name.http"
+    curl -s -o /dev/null -w '%{http_code}\n' "${@:2}" "http://127.0.0.1:$port/$1" >> "$out/$name.http"
 }
 
-# send_while_busy FILE...: occupy the only worker with a slow download,
-# then send FILE... one at a time so they arrive in this order and queue up.
+# send_while_busy FILE...: keep the only worker busy, then send the files one by one
+# so they arrive in this order and have to wait in the queue
 send_while_busy() {
     get busy.bin --limit-rate 1M &
-    client_pids=$!
+    clients=$!
     sleep 0.5
     for file in "$@"; do
         get "$file" &
-        client_pids="$client_pids $!"
+        clients="$clients $!"
         sleep 0.2
     done
-    for pid in $client_pids; do wait "$pid"; done
+    for pid in $clients; do
+        wait $pid
+    done
 }
 
-# finish_server: the server must exit on its own after -n requests.
-# Returns the server's exit status, or 1 if it had to be killed.
-finish_server() {
-    for attempt in $(seq 1 50); do
-        kill -0 "$server_pid" 2>/dev/null || break
+# the server has to stop on its own after -n requests. give it 5 seconds
+wait_for_server() {
+    for try in $(seq 1 50); do
+        if ! kill -0 $server 2>/dev/null; then
+            wait $server
+            status=$?
+            return
+        fi
         sleep 0.1
     done
-    if kill -0 "$server_pid" 2>/dev/null; then
-        kill "$server_pid" 2>/dev/null
-        wait "$server_pid" 2>/dev/null
-        return 1
-    fi
-    wait "$server_pid"
+    kill $server
+    wait $server 2>/dev/null
+    status=1
 }
 
-# Sizes of the selected requests, in selection order, e.g. "4194304 10 10 50 100".
-taken_sizes() { grep '^TAKE' "$outputs/$1.trace" | sed 's/.*bytes=\([0-9]*\).*/\1/' | tr '\n' ' ' | sed 's/ $//'; }
-
-# Requests of the same size must be selected in arrival order (increasing IDs).
-ties_in_arrival_order() {
-    grep '^TAKE' "$outputs/$1.trace" | sed 's/TAKE id=\([0-9]*\) bytes=\([0-9]*\).*/\1 \2/' |
-        awk '$2 == size && $1 < id { bad = 1 } { id = $1; size = $2 } END { exit bad }'
+# server exited by itself with 0, every download got a 200, and the stats csv has its header
+finished_ok() {
+    [ $status -eq 0 ] &&
+        ! grep -qv '^200$' "$out/$1.http" &&
+        [ "$(head -n 1 "$out/$1.csv")" = "completed,failed,mean_queue_seconds,mean_service_seconds" ]
 }
 
-# The request selected right after the busy one must see all others waiting.
-# If not, the worker was not kept busy long enough and the order test proves nothing.
-queue_was_full_of() {
-    second=$(grep '^TAKE' "$outputs/$1.trace" | sed -n 2p)
-    case "$second" in *"waiting=$2") return 0 ;; *) return 1 ;; esac
+# file sizes in the order they were picked, e.g. "4194304 10 10 50 100"
+sizes() {
+    grep TAKE "$out/$1.trace" | sed 's/.*bytes=\([0-9]*\).*/\1/' | xargs
 }
 
-all_ok() { ! grep -qv ' 200$' "$outputs/$1.http"; }
-
-stats_header_ok() { [ "$(head -n 1 "$outputs/$1.csv")" = "$header" ]; }
-
-# check_run NAME STATUS COUNT: common checks after every test.
-check_run() {
-    if [ "$2" -eq 0 ]; then pass "$1: server exited on its own with status 0"
-    else fail "$1: server did not exit cleanly (status $2)"; fi
-    if all_ok "$1"; then pass "$1: every request returned 200"
-    else fail "$1: a request did not return 200 (see $1.http)"; fi
-    if [ "$(grep -c '^TAKE' "$outputs/$1.trace")" -eq "$3" ]; then pass "$1: $3 requests selected"
-    else fail "$1: expected $3 TAKE lines (see $1.trace)"; fi
-    if stats_header_ok "$1"; then pass "$1: statistics CSV header"
-    else fail "$1: wrong or missing statistics CSV header (see $1.csv)"; fi
+# request ids in the order they were picked
+ids() {
+    grep TAKE "$out/$1.trace" | sed 's/TAKE id=\([0-9]*\).*/\1/' | xargs
 }
 
-# ---------------------------------------------------------------------------
-echo "== FIFO selection order"
-if start_server fifo -t 1 -b 8 -s FIFO -n 5; then
-    send_while_busy a100.txt b10.txt c50.txt d10.txt
-    finish_server; status=$?
-    check_run fifo "$status" 5
-    if queue_was_full_of fifo 3; then pass "fifo: the other 4 requests queued behind the busy one"
-    else fail "fifo: requests did not queue up, so the order was not tested (see fifo.trace)"; fi
-    if [ "$(taken_sizes fifo)" = "$busy_bytes 100 10 50 10" ]; then pass "fifo: arrival order A, B, C, D"
-    else fail "fifo: expected sizes $busy_bytes 100 10 50 10, got $(taken_sizes fifo)"; fi
+# right after the busy request, all 4 others should have been waiting.
+# if not, the order test didn't really test anything
+queue_filled() {
+    grep TAKE "$out/$1.trace" | sed -n 2p | grep -q 'waiting=3$'
+}
+
+echo "== fifo order"
+start_server fifo "-t 1 -b 8 -s FIFO -n 5"
+send_while_busy a100.txt b10.txt c50.txt d10.txt
+wait_for_server
+if finished_ok fifo; then pass "fifo: served everything and stopped on its own"; else fail "fifo: see fifo.trace and fifo.http"; fi
+if queue_filled fifo && [ "$(sizes fifo)" = "$busy 100 10 50 10" ]; then
+    pass "fifo: picked A, B, C, D (arrival order)"
 else
-    fail "fifo: server did not start (see fifo.trace)"
+    fail "fifo: expected sizes $busy 100 10 50 10, got $(sizes fifo)"
 fi
 
-# ---------------------------------------------------------------------------
-echo "== SFF selection order (README example)"
-if start_server sff -t 1 -b 8 -s SFF -n 5; then
-    send_while_busy a100.txt b10.txt c50.txt d10.txt
-    finish_server; status=$?
-    check_run sff "$status" 5
-    if queue_was_full_of sff 3; then pass "sff: the other 4 requests queued behind the busy one"
-    else fail "sff: requests did not queue up, so the order was not tested (see sff.trace)"; fi
-    if [ "$(taken_sizes sff)" = "$busy_bytes 10 10 50 100" ] && ties_in_arrival_order sff; then
-        pass "sff: smallest first, B before D: B, D, C, A"
-    else fail "sff: expected B, D, C, A, got sizes $(taken_sizes sff) (see sff.trace)"; fi
+echo "== sff order (handout example)"
+start_server sff "-t 1 -b 8 -s SFF -n 5"
+send_while_busy a100.txt b10.txt c50.txt d10.txt
+wait_for_server
+if finished_ok sff; then pass "sff: served everything and stopped on its own"; else fail "sff: see sff.trace and sff.http"; fi
+if queue_filled sff && [ "$(sizes sff)" = "$busy 10 10 50 100" ]; then
+    pass "sff: picked smallest first (10, 10, 50, 100)"
 else
-    fail "sff: server did not start (see sff.trace)"
+    fail "sff: expected sizes $busy 10 10 50 100, got $(sizes sff)"
 fi
 
-# ---------------------------------------------------------------------------
-echo "== SFF with equal sizes keeps arrival order"
-if start_server ties -t 1 -b 8 -s SFF -n 5; then
-    send_while_busy b10.txt d10.txt e10.txt f10.txt
-    finish_server; status=$?
-    check_run ties "$status" 5
-    if queue_was_full_of ties 3; then pass "ties: the other 4 requests queued behind the busy one"
-    else fail "ties: requests did not queue up, so the order was not tested (see ties.trace)"; fi
-    if ties_in_arrival_order ties; then pass "ties: equal sizes selected in arrival order"
-    else fail "ties: equal sizes were not selected in arrival order (see ties.trace)"; fi
+echo "== sff with equal sizes"
+start_server ties "-t 1 -b 8 -s SFF -n 5"
+send_while_busy b10.txt d10.txt e10.txt f10.txt
+wait_for_server
+if finished_ok ties; then pass "ties: served everything and stopped on its own"; else fail "ties: see ties.trace and ties.http"; fi
+# same sizes, so the ids should come out in increasing (arrival) order
+sorted=$(ids ties | tr ' ' '\n' | sort -n | xargs)
+if queue_filled ties && [ "$(ids ties)" = "$sorted" ]; then
+    pass "ties: equal sizes picked in arrival order"
 else
-    fail "ties: server did not start (see ties.trace)"
+    fail "ties: ids picked in order $(ids ties)"
 fi
 
-# ---------------------------------------------------------------------------
-echo "== Full queue (capacity 1)"
-if start_server full -t 1 -b 1 -s FIFO -n 5; then
-    send_while_busy a100.txt b10.txt c50.txt d10.txt
-    finish_server; status=$?
-    check_run full "$status" 5
-    # With capacity 1, nothing can be left waiting after a selection.
-    if ! grep '^TAKE' "$outputs/full.trace" | grep -qv 'waiting=0$'; then
-        pass "full: never more than 1 request waiting"
-    else fail "full: more than 1 request was waiting with -b 1 (see full.trace)"; fi
-    if [ "$(taken_sizes full)" = "$busy_bytes 100 10 50 10" ]; then pass "full: still served in arrival order"
-    else fail "full: expected sizes $busy_bytes 100 10 50 10, got $(taken_sizes full)"; fi
+echo "== capacity one (full queue)"
+start_server full "-t 1 -b 1 -s FIFO -n 5"
+send_while_busy a100.txt b10.txt c50.txt d10.txt
+wait_for_server
+if finished_ok full; then pass "full: served everything and stopped on its own"; else fail "full: see full.trace and full.http"; fi
+# with room for 1, nothing can be left waiting after a worker takes one
+if ! grep TAKE "$out/full.trace" | grep -qv 'waiting=0$' && [ "$(sizes full)" = "$busy 100 10 50 10" ]; then
+    pass "full: never more than 1 waiting, still in arrival order"
 else
-    fail "full: server did not start (see full.trace)"
+    fail "full: see full.trace"
 fi
 
-# ---------------------------------------------------------------------------
-echo "== Empty queue: shutdown with idle workers"
-if start_server idle -t 8 -b 8 -s FIFO -n 1; then
-    get b10.txt
-    finish_server; status=$?
-    check_run idle "$status" 1
-    # 7 workers never got work and were waiting on an empty queue; they must all exit.
-    if [ "$(sed -n 2p "$outputs/idle.csv" | cut -d, -f1,2)" = "1,0" ]; then
-        pass "idle: statistics show 1 completed, 0 failed"
-    else fail "idle: expected 1 completed and 0 failed (see idle.csv)"; fi
+echo "== empty queue, idle workers at shutdown"
+# 8 workers but only 1 request, so 7 of them wait on an empty queue the whole time
+start_server idle "-t 8 -b 8 -s FIFO -n 1"
+get b10.txt
+wait_for_server
+if finished_ok idle; then pass "idle: all 8 workers stopped and the server exited on its own"; else fail "idle: see idle.trace"; fi
+if [ "$(sed -n 2p "$out/idle.csv" | cut -d, -f1,2)" = "1,0" ]; then
+    pass "idle: stats show 1 completed, 0 failed"
 else
-    fail "idle: server did not start (see idle.trace)"
+    fail "idle: wrong stats, see idle.csv"
 fi
 
-# ---------------------------------------------------------------------------
 echo
-if [ "$failures" -eq 0 ]; then
-    echo "All tests passed. Outputs are in $outputs/"
+if [ $failures -eq 0 ]; then
+    echo "All server tests passed. Outputs are in $out/"
 else
-    echo "$failures check(s) failed. Outputs are in $outputs/" >&2
+    echo "$failures server test(s) failed. Outputs are in $out/" >&2
     exit 1
 fi
