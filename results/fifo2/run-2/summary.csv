@@ -1,2 +1,2 @@
 attempted,successful,failed,elapsed_seconds,requests_per_second,mean_success_seconds
-80,80,0,0.165331,483.877554,0.000883
+80,80,0,0.163792,488.422852,0.000834
