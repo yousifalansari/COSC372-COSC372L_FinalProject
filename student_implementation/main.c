@@ -79,7 +79,24 @@ int main(int argc, char **argv) {
     server_start(directory, port);
     pool_start(workers);
 
-    fprintf(stderr, "LISTEN port=%d mode=concurrent workers=%d capacity=%d "
+        fprintf(stderr, "LISTEN port=%d mode=concurrent workers=%d capacity=%d "
             "policy=%s limit=%d\n", port, workers, capacity, policy, limit);
+
+    /* 3. Accept loop. limit == 0 means "run until Ctrl+C". Every valid ID is
+     *    queued exactly once; queue_add() sets queued_at and waits if full. */
+    for (int count = 0; limit == 0 || count < limit; ++count) {
+        request_t request;
+        request.request_id = accept_request();
+        request.file_size = request_size(request.request_id);
+        request.queued_at = 0; /* the real value is set inside queue_add() */
+        queue_add(request);
+    }
+
+    /* 4. Shutdown: no more arrivals, let the workers finish what is queued,
+     *    wait for all of them, and only then print the CSV and close. */
+    queue_close();
+    pool_join();
+    stats_print();
+    server_stop();
     return EXIT_SUCCESS;
 }
