@@ -6,6 +6,10 @@
 #     bash student_implementation/benchmark.sh 2 FIFO results/fifo2
 # Allowed cases: seq FIFO, 2 FIFO, 4 FIFO, 2 SFF, 4 SFF.
 
+# no tracing during measurements, and new files/folders are private
+unset TRACE
+umask 077
+
 # 1. There must be exactly three arguments ($# is the number of arguments).
 if [ "$#" -ne 3 ]; then
     echo "Usage: bash $0 WORKERS POLICY NEW_RESULTS_DIRECTORY" >&2
@@ -47,7 +51,7 @@ if [ ! -x "$PROGRAM" ]; then
     exit 1
 fi
 if [ ! -d www ]; then
-    echo "Error: www not found. Run 'bash make_fixtures.sh' first." >&2
+    echo "Error: www not found. Run 'make fixtures' first." >&2
     exit 1
 fi
 
