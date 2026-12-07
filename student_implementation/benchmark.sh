@@ -50,3 +50,33 @@ if [ ! -d www ]; then
     echo "Error: www not found. Run 'bash make_fixtures.sh' first." >&2
     exit 1
 fi
+
+
+# 5. Never reuse an existing results directory.
+if [ -e "$RESULTS_DIR" ]; then
+    echo "Error: $RESULTS_DIR already exists. Choose a new directory." >&2
+    exit 1
+fi
+
+# 6. Create it and make it private: 700 = rwx for the owner, nothing for
+#    the group or others.
+if ! mkdir -p "$RESULTS_DIR"; then
+    echo "Error: could not create $RESULTS_DIR" >&2
+    exit 1
+fi
+chmod 700 "$RESULTS_DIR"
+
+# 7. Three repetitions. The helper creates run-1, run-2 and run-3 itself.
+#    The first failure is reported and stops the whole script.
+for run in 1 2 3; do
+    echo "=== $WORKERS $POLICY: run $run of 3 ==="
+    if ! bash "$TOOLS_DIR/run_case.sh" "$WORKERS" "$POLICY" "$RESULTS_DIR/run-$run"; then
+        echo "Error: run $run failed (see $RESULTS_DIR/run-$run/server.log)." >&2
+        exit 1
+    fi
+done
+
+# 8. Show the permissions of the results directory (-l long format,
+#    -d the directory itself, not its contents).
+echo "All 3 runs succeeded. Permissions of the results directory:"
+ls -ld "$RESULTS_DIR"
