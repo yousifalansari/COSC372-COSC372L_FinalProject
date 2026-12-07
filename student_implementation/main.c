@@ -19,8 +19,8 @@
 #include <unistd.h>
 
 /* Same idea as number() in baseline.c: convert the text with strtol() and
- * reject anything that is not a whole number inside minimum..maximum.
- * Errors go to stderr (not stdout), so they never mix with the CSV. */
+ *  reject anything that is not a whole number inside minimum..maximum.
+ *  gierrors go to stderr (not stdout), so they never mix with the CSV. */
 static int number(const char *text, int minimum, int maximum) {
     char *end;
     errno = 0;
@@ -45,7 +45,7 @@ int main(int argc, char **argv) {
     const char *policy = "FIFO";
     int port = 8003, workers = 2, capacity = 8, limit = 0, option;
 
-    /* 1. Read and check every setting BEFORE anything is started. */
+    /* 1. read and check every setting BEFORE anything is started. */
     while ((option = getopt(argc, argv, "d:p:t:b:s:n:")) != -1) {
         switch (option) {
             case 'd': directory = optarg; break;
@@ -72,8 +72,8 @@ int main(int argc, char **argv) {
     }
     int use_sff = strcmp(policy, "SFF") == 0; /* 0 = FIFO, 1 = SFF */
 
-    /* 2. Initialize the queue and the statistics, then start the server and
-     *    the workers (the order given in the project handout). */
+    /* 2.Initialize the queue and the statistics, then start the server and
+     * the workers (The order given in the project handout). */
     queue_init(capacity, use_sff);
     stats_init();
     server_start(directory, port);
@@ -83,7 +83,7 @@ int main(int argc, char **argv) {
             "policy=%s limit=%d\n", port, workers, capacity, policy, limit);
 
     /* 3. Accept loop. limit == 0 means "run until Ctrl+C". Every valid ID is
-     *    queued exactly once; queue_add() sets queued_at and waits if full. */
+     *   Queued exactly once; queue_add() sets queued_at and waits if full. */
     for (int count = 0; limit == 0 || count < limit; ++count) {
         request_t request;
         request.request_id = accept_request();
@@ -93,7 +93,7 @@ int main(int argc, char **argv) {
     }
 
     /* 4. Shutdown: no more arrivals, let the workers finish what is queued,
-     *    wait for all of them, and only then print the CSV and close. */
+     * wait for all of them, and only then print the CSV and close. */
     queue_close();
     pool_join();
     stats_print();

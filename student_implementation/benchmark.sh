@@ -30,17 +30,16 @@ case "$WORKERS $POLICY" in
 esac
 
 # 3. The helper script looks for the tools in TOOLS_DIR (exported so that the
-#    helper, which is a separate process, can see it).
+#  helper, which is a separate process, can see it).
 if [ -d supplied_do_not_modify/tools ]; then
     TOOLS_DIR=supplied_do_not_modify/tools
 else
-    TOOLS_DIR=tools      # flat layout (everything in one folder)
+    TOOLS_DIR=tools    # flat layout (everything in one folder)
 fi
 export TOOLS_DIR
 
 # 4. Check that the programs and test files exist BEFORE creating the results
-#    directory, otherwise a failed start would leave a directory behind that
-#    blocks the next attempt.
+#  directory, otherwise a failed start would leave a directory behind that blocks the next attempt.
 if [ "$WORKERS" = "seq" ]; then
     PROGRAM=./wserver-sequential
 else
@@ -62,16 +61,14 @@ if [ -e "$RESULTS_DIR" ]; then
     exit 1
 fi
 
-# 6. Create it and make it private: 700 = rwx for the owner, nothing for
-#    the group or others.
+# 6. Create it and make it private: 700 = rwx for the owner, nothing for the group or others.
 if ! mkdir -p "$RESULTS_DIR"; then
     echo "Error: could not create $RESULTS_DIR" >&2
     exit 1
 fi
 chmod 700 "$RESULTS_DIR"
 
-# 7. Three repetitions. The helper creates run-1, run-2 and run-3 itself.
-#    The first failure is reported and stops the whole script.
+# 7. Three repetitions. The helper creates run-1, run-2 and run-3 itself. The first failure is reported and stops the whole script.
 for run in 1 2 3; do
     echo "=== $WORKERS $POLICY: run $run of 3 ==="
     if ! bash "$TOOLS_DIR/run_case.sh" "$WORKERS" "$POLICY" "$RESULTS_DIR/run-$run"; then
@@ -80,7 +77,6 @@ for run in 1 2 3; do
     fi
 done
 
-# 8. Show the permissions of the results directory (-l long format,
-#    -d the directory itself, not its contents).
+# 8. Show the permissions of the results directory (-l long format, -d the directory itself, not its contents).
 echo "All 3 runs succeeded. Permissions of the results directory:"
 ls -ld "$RESULTS_DIR"
