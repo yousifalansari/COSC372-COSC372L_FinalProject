@@ -1,9 +1,5 @@
-/* main.c - reads and checks the settings, then connects the server, the queue,
- * the worker pool and the statistics. See README.md for the function contracts.
- *
- * Main thread  = the accepting thread: accept_request() -> queue_add().
- * Worker threads (pool.c) = queue_take() -> serve_request() -> stats_record().
- */
+/* main thread accepts requests and adds them to the queue,
+   the workers in pool.c take them and serve them */
 #define _DEFAULT_SOURCE
 #define _DARWIN_C_SOURCE
 #define _POSIX_C_SOURCE 200809L
@@ -18,9 +14,7 @@
 #include <string.h>
 #include <unistd.h>
 
-/* Same idea as number() in baseline.c: convert the text with strtol() and
- *  reject anything that is not a whole number inside minimum..maximum.
- *  gierrors go to stderr (not stdout), so they never mix with the CSV. */
+/* same as number() in baseline.c: whole numbers in the range only */
 static int number(const char *text, int minimum, int maximum) {
     char *end;
     errno = 0;
@@ -40,12 +34,12 @@ static void usage(const char *program) {
 }
 
 int main(int argc, char **argv) {
-    /* Defaults from the README table. */
+    /* defaults */
     const char *directory = "www";
     const char *policy = "FIFO";
     int port = 8003, workers = 2, capacity = 8, limit = 0, option;
 
-    /* 1. read and check every setting BEFORE anything is started. */
+    /* check every setting before starting anything */
     while ((option = getopt(argc, argv, "d:p:t:b:s:n:")) != -1) {
         switch (option) {
             case 'd': directory = optarg; break;
@@ -60,40 +54,38 @@ int main(int argc, char **argv) {
                 policy = optarg;
                 break;
             case 'n': limit = number(optarg, 0, MAX_REQUESTS); break;
-            default: /* unknown option or missing value: getopt already printed it */
+            default: /* unknown option or missing value */
                 usage(argv[0]);
                 return EXIT_FAILURE;
         }
     }
-    if (optind != argc) { /* leftover words that are not options */
+    if (optind != argc) { /* extra arguments */
         fprintf(stderr, "Unexpected argument: %s\n", argv[optind]);
         usage(argv[0]);
         return EXIT_FAILURE;
     }
-    int use_sff = strcmp(policy, "SFF") == 0; /* 0 = FIFO, 1 = SFF */
+    int use_sff = strcmp(policy, "SFF") == 0; /* 0 = fifo, 1 = sff */
 
-    /* 2.Initialize the queue and the statistics, then start the server and
-     * the workers (The order given in the project handout). */
+    /* queue, stats and server have to be ready before the workers start */
     queue_init(capacity, use_sff);
     stats_init();
     server_start(directory, port);
     pool_start(workers);
 
-        fprintf(stderr, "LISTEN port=%d mode=concurrent workers=%d capacity=%d "
+    fprintf(stderr, "LISTEN port=%d mode=concurrent workers=%d capacity=%d "
             "policy=%s limit=%d\n", port, workers, capacity, policy, limit);
 
-    /* 3. Accept loop. limit == 0 means "run until Ctrl+C". Every valid ID is
-     *   Queued exactly once; queue_add() sets queued_at and waits if full. */
+    /* limit 0 means keep going until ctrl+c */
     for (int count = 0; limit == 0 || count < limit; ++count) {
         request_t request;
         request.request_id = accept_request();
         request.file_size = request_size(request.request_id);
-        request.queued_at = 0; /* the real value is set inside queue_add() */
+        request.queued_at = 0; /* queue_add sets the real time */
         queue_add(request);
     }
 
-    /* 4. Shutdown: no more arrivals, let the workers finish what is queued,
-     * wait for all of them, and only then print the CSV and close. */
+    /* no more requests coming, let the workers finish what's left,
+       wait for all of them, then print the stats and close */
     queue_close();
     pool_join();
     stats_print();

@@ -1,16 +1,15 @@
-
 #include "stats.h"
 #include <pthread.h>
 #include <stdio.h>
 #include <stdlib.h>
 
-/* Request counts and timings. */
+/* counts and total times, shared by all the workers */
 static int completed = 0;
 static int failed = 0;
 static double total_queue_seconds = 0.0;
 static double total_service_seconds = 0.0;
 
-static pthread_mutex_t stats_mutex;
+static pthread_mutex_t stats_mutex;  /* only one worker updates at a time */
 
 void stats_init(void) {
     completed = 0;
@@ -30,6 +29,7 @@ void stats_record(double queue_seconds, double service_seconds, int success) {
         exit(1);
     }
 
+    /* failed transfers still count as completed */
     completed++;
 
     if (success == 0) {
@@ -49,11 +49,13 @@ void stats_print(void) {
     double mean_queue_seconds = 0.0;
     double mean_service_seconds = 0.0;
 
+    /* means stay 0 if nothing completed */
     if (completed > 0) {
         mean_queue_seconds = total_queue_seconds / completed;
         mean_service_seconds = total_service_seconds / completed;
     }
 
+    /* csv goes to stdout, everything else goes to stderr */
     printf("completed,failed,mean_queue_seconds,mean_service_seconds\n");
     printf("%d,%d,%.6f,%.6f\n",
            completed,
@@ -61,6 +63,7 @@ void stats_print(void) {
            mean_queue_seconds,
            mean_service_seconds);
 
+    /* workers are all joined by now so the mutex isn't needed anymore */
     if (pthread_mutex_destroy(&stats_mutex) != 0) {
         fprintf(stderr, "stats_print: mutex destruction failed\n");
         exit(1);
