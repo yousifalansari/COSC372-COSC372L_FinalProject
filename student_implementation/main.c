@@ -70,7 +70,14 @@ int main(int argc, char **argv) {
         usage(argv[0]);
         return EXIT_FAILURE;
     }
-    (void)directory; /* used when the server is started (next commit) */
+    int use_sff = strcmp(policy, "SFF") == 0; /* 0 = FIFO, 1 = SFF */
+
+    /* 2. Initialize the queue and the statistics, then start the server and
+     *    the workers (the order given in the project handout). */
+    queue_init(capacity, use_sff);
+    stats_init();
+    server_start(directory, port);
+    pool_start(workers);
 
     fprintf(stderr, "LISTEN port=%d mode=concurrent workers=%d capacity=%d "
             "policy=%s limit=%d\n", port, workers, capacity, policy, limit);
