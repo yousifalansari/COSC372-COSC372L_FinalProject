@@ -24,10 +24,24 @@ wserver: $(STUDENT_SOURCES) $(SUPPLIED_DIR)/support.c $(STUDENT_HEADERS)
 check: wserver
 	python3 $(SUPPLIED_DIR)/tools/check_server.py
 
+# Our own tests: queue functions on their own, then the whole server.
+# Outputs are saved in student_implementation/tests/outputs/.
+TEST_DIR = $(STUDENT_DIR)/tests
+
+test_queue: $(TEST_DIR)/test_queue.c $(STUDENT_DIR)/queue.c $(SUPPLIED_DIR)/support.c $(STUDENT_HEADERS)
+	$(CC) $(CFLAGS) $(TEST_DIR)/test_queue.c $(STUDENT_DIR)/queue.c $(SUPPLIED_DIR)/support.c -o $@
+
+test-queue: test_queue
+	mkdir -p $(TEST_DIR)/outputs
+	./test_queue > $(TEST_DIR)/outputs/queue_tests.txt; status=$$?; cat $(TEST_DIR)/outputs/queue_tests.txt; exit $$status
+
+test: test-queue wserver
+	bash $(TEST_DIR)/run_tests.sh
+
 fixtures:
 	bash $(SUPPLIED_DIR)/make_fixtures.sh
 
 clean:
-	rm -f wserver wserver-sequential
+	rm -f wserver wserver-sequential test_queue
 
-.PHONY: all check fixtures clean
+.PHONY: all check fixtures test test-queue clean

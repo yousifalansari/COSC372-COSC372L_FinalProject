@@ -1,0 +1,2 @@
+LISTEN port=8013 mode=concurrent workers=8 capacity=8 policy=FIFO limit=1
+TAKE id=2 bytes=10 waiting=0

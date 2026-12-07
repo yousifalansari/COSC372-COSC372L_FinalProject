@@ -1,5 +1,7 @@
 /wserver
 /wserver-sequential
+/test_queue
 /www/
 /results/
 .DS_Store
+/course_slides

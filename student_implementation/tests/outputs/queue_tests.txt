@@ -1,0 +1,9 @@
+PASS: FIFO takes requests in arrival order
+PASS: SFF takes B, D, C, A for the README example
+PASS: SFF keeps arrival order for equal sizes
+PASS: capacity one: add waits until a take frees the space
+PASS: empty queue: take waits until a request is added
+PASS: close: queued requests are still taken, then 0
+PASS: close: 8 idle workers all wake up and stop
+PASS: 10000 requests, 4 workers: each taken exactly once
+All queue tests passed.
