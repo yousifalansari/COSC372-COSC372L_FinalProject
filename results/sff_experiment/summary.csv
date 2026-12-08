@@ -1,0 +1,5 @@
+policy,file,mean_seconds,min_seconds,max_seconds
+FIFO,small,4.943,1.989,7.457
+FIFO,large,5.926,2.969,8.438
+SFF,small,1.107,0.745,1.500
+SFF,large,5.495,2.480,8.063

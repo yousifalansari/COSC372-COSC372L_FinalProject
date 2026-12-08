@@ -1,0 +1,10 @@
+LISTEN port=8014 mode=concurrent workers=1 capacity=16 policy=SFF limit=9
+TAKE id=2 bytes=2097152 waiting=0
+TAKE id=3 bytes=2097152 waiting=0
+TAKE id=4 bytes=39 waiting=6
+TAKE id=6 bytes=39 waiting=5
+TAKE id=8 bytes=39 waiting=4
+TAKE id=10 bytes=39 waiting=3
+TAKE id=5 bytes=2097152 waiting=2
+TAKE id=7 bytes=2097152 waiting=1
+TAKE id=9 bytes=2097152 waiting=0
