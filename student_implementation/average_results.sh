@@ -7,14 +7,17 @@
 results=${1:-results}
 out="$results/averages.csv"
 
-echo "config,runs,throughput_req_per_s,mean_response_s,failed,completed,mean_queue_s,mean_service_s" > "$out"
-
+# all 5 have to be there before we write anything
 for config in sequential fifo2 fifo4 sff2 sff4; do
     if [ ! -d "$results/$config" ]; then
         echo "missing $results/$config, run benchmark.sh for it first" >&2
         exit 1
     fi
+done
 
+echo "config,runs,throughput_req_per_s,mean_response_s,failed,completed,mean_queue_s,mean_service_s" > "$out"
+
+for config in sequential fifo2 fifo4 sff2 sff4; do
     # summary.csv: attempted,successful,failed,elapsed_seconds,requests_per_second,mean_success_seconds
     # server_stats.csv: completed,failed,mean_queue_seconds,mean_service_seconds (empty for sequential)
     for run in 1 2 3; do
