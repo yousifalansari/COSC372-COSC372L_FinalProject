@@ -22,11 +22,13 @@ We split the starter into two folders: the files we were told not to change, and
 │   ├── stats.c, stats.h         counts, times and the final CSV
 │   ├── benchmark.sh             runs one configuration 3 times
 │   ├── average_results.sh       averages the 3 runs of every configuration
+│   ├── sff_experiment.sh        extra FIFO vs SFF experiment with a full queue
 │   └── tests/
 │       ├── test_queue.c         queue tests (queue functions on their own)
 │       ├── run_tests.sh         server tests (whole server, TRACE=1)
 │       └── outputs/             output of our last test run
-└── results/                     our benchmark results (5 configurations x 3 runs) and averages.csv
+└── results/                     benchmark results (5 configurations x 3 runs), averages.csv,
+                                 and sff_experiment/ (the extra experiment)
 ```
 
 ## Commands
@@ -40,6 +42,7 @@ We split the starter into two folders: the files we were told not to change, and
 | our queue and server tests | `make test` |
 | one benchmark configuration | `bash student_implementation/benchmark.sh 2 FIFO results/fifo2` |
 | averages of all 5 | `bash student_implementation/average_results.sh` |
+| extra FIFO vs SFF experiment | `bash student_implementation/sff_experiment.sh results/sff_new` |
 
 The README runs `bash tools/run_case.sh`. Here the tools are in `supplied_do_not_modify/tools`,
 so `benchmark.sh` sets `TOOLS_DIR=supplied_do_not_modify/tools` before calling
