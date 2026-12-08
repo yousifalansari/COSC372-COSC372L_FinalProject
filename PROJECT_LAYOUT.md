@@ -1,49 +1,29 @@
 # Project layout
 
-We split the starter into two folders: the files we were told not to change, and the files we wrote.
-`README.md` is the original one we were given. Run every command from this top folder.
+We moved the starter files into two folders so it's clear what we wrote and what we didn't touch.
+Run everything from this top folder.
 
 ```
-.
-├── README.md                    original project README
-├── PROJECT_LAYOUT.md            this file
-├── Makefile                     builds the servers and runs the tests
-├── supplied_do_not_modify/      starter files, unchanged
-│   ├── baseline.c               sequential server
-│   ├── support.c, support.h     networking and file handling
-│   ├── compat_sem.h             makes semaphores work on macOS
-│   ├── make_fixtures.sh         creates www/small.txt and www/large.bin
-│   └── tools/                   check_server.py, run_case.sh, clock.py, summarize.awk
-├── student_implementation/      our files
-│   ├── main.c                   reads the settings, accepts requests, shuts down
-│   ├── request.h                request_t
-│   ├── queue.c, queue.h         the queue (FIFO and SFF)
-│   ├── pool.c, pool.h           worker threads
-│   ├── stats.c, stats.h         counts, times and the final CSV
-│   ├── benchmark.sh             runs one configuration 3 times
-│   ├── average_results.sh       averages the 3 runs of every configuration
-│   ├── sff_experiment.sh        extra FIFO vs SFF experiment with a full queue
-│   └── tests/
-│       ├── test_queue.c         queue tests (queue functions on their own)
-│       ├── run_tests.sh         server tests (whole server, TRACE=1)
-│       └── outputs/             output of our last test run
-└── results/                     benchmark results (5 configurations x 3 runs), averages.csv,
-                                 and sff_experiment/ (the extra experiment)
+supplied_do_not_modify/   starter files, not changed (baseline.c, support.c/.h, compat_sem.h,
+                          make_fixtures.sh, tools/)
+student_implementation/   our files (main.c, queue, pool, stats, benchmark.sh,
+                          average_results.sh, sff_experiment.sh, tests/)
+results/                  our benchmark results and the extra SFF experiment
 ```
 
-## Commands
+## How to run
 
-| What | Command |
-| --- | --- |
-| build the sequential server | `make` |
-| build our server | `make wserver` |
-| make the test files in `www/` | `make fixtures` (same as `bash supplied_do_not_modify/make_fixtures.sh`) |
-| supplied checks | `make check` |
-| our queue and server tests | `make test` |
-| one benchmark configuration | `bash student_implementation/benchmark.sh 2 FIFO results/fifo2` |
-| averages of all 5 | `bash student_implementation/average_results.sh` |
-| extra FIFO vs SFF experiment | `bash student_implementation/sff_experiment.sh results/sff_new` |
+```
+make              build the sequential server
+make wserver      build our server
+make fixtures     make the test files in www/ (same as bash supplied_do_not_modify/make_fixtures.sh)
+make check        supplied tests
+make test         our queue and server tests
 
-The README runs `bash tools/run_case.sh`. Here the tools are in `supplied_do_not_modify/tools`,
-so `benchmark.sh` sets `TOOLS_DIR=supplied_do_not_modify/tools` before calling
-`supplied_do_not_modify/tools/run_case.sh`.
+bash student_implementation/benchmark.sh 2 FIFO results/fifo2     run one configuration 3 times
+bash student_implementation/average_results.sh                    average all 5 configurations
+bash student_implementation/sff_experiment.sh results/sff_new     extra FIFO vs SFF experiment
+```
+
+The README uses `bash tools/run_case.sh`, but our tools are in `supplied_do_not_modify/tools`,
+so `benchmark.sh` sets `TOOLS_DIR` to that folder before it calls `run_case.sh`.
