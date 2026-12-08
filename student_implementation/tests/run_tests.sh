@@ -14,13 +14,25 @@ if [ ! -x ./wserver ]; then
     echo "build the server first: make wserver" >&2
     exit 1
 fi
+
+# only one test run at a time. two runs would share port 8013 and the output files,
+# so each server would get the other run's requests and both runs would fail.
+# mkdir fails if the folder already exists, so only one run can get the lock
+lock=${TMPDIR:-/tmp}/cosc372-run-tests.lock
+if ! mkdir "$lock" 2>/dev/null; then
+    echo "another test run is already going, wait for it to finish and try again" >&2
+    echo "(if none is running, remove $lock)" >&2
+    exit 1
+fi
+trap 'rm -rf "$lock"' EXIT
+
 mkdir -p "$out"
 : > "$out/summary.txt"
 
 # test files with known sizes, made like make_fixtures.sh does.
 # a100, b10, c50, d10 are the handout example (A=100, B=10, C=50, D=10)
 files=$(mktemp -d)
-trap 'rm -rf "$files"' EXIT
+trap 'rm -rf "$files" "$lock"' EXIT
 dd if=/dev/zero of="$files/a100.txt" bs=100 count=1 2>/dev/null
 dd if=/dev/zero of="$files/b10.txt" bs=10 count=1 2>/dev/null
 dd if=/dev/zero of="$files/c50.txt" bs=50 count=1 2>/dev/null
