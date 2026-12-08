@@ -50,12 +50,20 @@ start_server() {
 
     # wait until it answers. a missing file gets a 404 and doesn't count towards -n
     for try in $(seq 1 50); do
-        code=$(curl -s -o /dev/null -w '%{http_code}' "http://127.0.0.1:$port/not_there")
+        if ! kill -0 $server 2>/dev/null; then
+            break  # the server already quit, no point waiting
+        fi
+        code=$(curl -s -o /dev/null -w '%{http_code}' --max-time 1 "http://127.0.0.1:$port/not_there")
         if [ "$code" = 404 ]; then
             return
         fi
         sleep 0.1
     done
+
+    # it never answered, so none of the other tests can work either
+    echo "FAIL: $name: the server never answered on port $port, see $out/$name.trace" | tee -a "$out/summary.txt" >&2
+    kill $server 2>/dev/null
+    exit 1
 }
 
 # get FILE [CURL OPTIONS]: download a file and save its http code in NAME.http
